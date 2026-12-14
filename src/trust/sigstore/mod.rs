@@ -301,7 +301,7 @@ impl crate::trust::TrustRoot for SigstoreTrustRoot {
 /// `allow_expired` is `false`, also checks that the current time is not after
 /// `end`.
 fn is_timerange_valid(range: Option<&TimeRange>, allow_expired: bool) -> bool {
-    let now = chrono::Utc::now().timestamp();
+    let now = jiff::Timestamp::now().as_second();
 
     let start = range.and_then(|r| r.start.as_ref()).map(|t| t.seconds);
     let end = range.and_then(|r| r.end.as_ref()).map(|t| t.seconds);
@@ -391,9 +391,13 @@ mod tests {
     #[test]
     fn test_is_timerange_valid() {
         fn range_from(start: i64, end: i64) -> TimeRange {
-            let base = chrono::Utc::now();
-            let start: SystemTime = (base + chrono::TimeDelta::seconds(start)).into();
-            let end: SystemTime = (base + chrono::TimeDelta::seconds(end)).into();
+            let base = jiff::Timestamp::now();
+            let start: SystemTime = (base + jiff::SignedDuration::from_secs(start))
+                .try_into()
+                .unwrap();
+            let end: SystemTime = (base + jiff::SignedDuration::from_secs(end))
+                .try_into()
+                .unwrap();
 
             TimeRange {
                 start: Some(start.into()),

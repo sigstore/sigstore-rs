@@ -86,7 +86,7 @@ impl CertificatePool {
     ) -> SigstoreResult<()> {
         let der = CertificateDer::from(der);
         let cert = EndEntityCert::try_from(&der)?;
-        let time = std::time::Duration::from_secs(chrono::Utc::now().timestamp() as u64);
+        let time = std::time::Duration::from_secs(jiff::Timestamp::now().as_second() as u64);
 
         self.verify_cert_with_time(
             &cert,

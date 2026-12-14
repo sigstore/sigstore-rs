@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use pkcs8::der::Decode;
 use pki_types::CertificateDer;
 use tracing::warn;
@@ -87,16 +87,11 @@ impl VerificationConstraint for CertificateVerifier {
         }
         match &signature_layer.bundle {
             Some(evidence) => {
-                let it = DateTime::<Utc>::from_naive_utc_and_offset(
-                    DateTime::from_timestamp(evidence.integrated_time(), 0)
-                        .ok_or(SigstoreError::UnexpectedError(
-                            "timestamp is not legal".into(),
-                        ))?
-                        .naive_utc(),
-                    Utc,
-                );
-                let not_before: DateTime<Utc> =
-                    self.cert_validity.not_before.to_system_time().into();
+                let it = Timestamp::from_second(evidence.integrated_time())
+                    .map_err(|_| SigstoreError::UnexpectedError("timestamp is not legal".into()))?;
+                let not_before =
+                    Timestamp::try_from(self.cert_validity.not_before.to_system_time())
+                        .map_err(|e| SigstoreError::UnexpectedError(e.to_string()))?;
                 if it < not_before {
                     warn!(
                         integrated_time = it.to_string(),
@@ -106,7 +101,8 @@ impl VerificationConstraint for CertificateVerifier {
                     return Ok(false);
                 }
 
-                let not_after: DateTime<Utc> = self.cert_validity.not_after.to_system_time().into();
+                let not_after = Timestamp::try_from(self.cert_validity.not_after.to_system_time())
+                    .map_err(|e| SigstoreError::UnexpectedError(e.to_string()))?;
                 if it > not_after {
                     warn!(
                         integrated_time = it.to_string(),

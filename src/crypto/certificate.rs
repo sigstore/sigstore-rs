@@ -13,8 +13,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use chrono::{DateTime, Utc};
 use const_oid::db::rfc5912::ID_KP_CODE_SIGNING;
+use jiff::Timestamp;
 use thiserror::Error;
 use x509_cert::{
     Certificate,
@@ -109,14 +109,11 @@ pub(crate) fn verify_validity(certificate: &Certificate) -> Result<()> {
 }
 
 fn verify_expiration(certificate: &Certificate, integrated_time: i64) -> Result<()> {
-    let it = DateTime::<Utc>::from_naive_utc_and_offset(
-        DateTime::from_timestamp(integrated_time, 0)
-            .ok_or(SigstoreError::X509Error("timestamp is not legal".into()))?
-            .naive_utc(),
-        Utc,
-    );
+    let it = Timestamp::from_second(integrated_time)
+        .map_err(|_| SigstoreError::X509Error("timestamp is not legal".into()))?;
     let validity = certificate.tbs_certificate().validity();
-    let not_before: DateTime<Utc> = validity.not_before.to_system_time().into();
+    let not_before = Timestamp::try_from(validity.not_before.to_system_time())
+        .map_err(|e| SigstoreError::X509Error(e.to_string()))?;
     if it < not_before {
         return Err(
             SigstoreError::CertificateExpiredBeforeSignaturesSubmittedToRekor {
@@ -126,7 +123,8 @@ fn verify_expiration(certificate: &Certificate, integrated_time: i64) -> Result<
         );
     }
 
-    let not_after: DateTime<Utc> = validity.not_after.to_system_time().into();
+    let not_after = Timestamp::try_from(validity.not_after.to_system_time())
+        .map_err(|e| SigstoreError::X509Error(e.to_string()))?;
     if it > not_after {
         return Err(
             SigstoreError::CertificateIssuedAfterSignaturesSubmittedToRekor {
@@ -336,7 +334,7 @@ mod tests {
     use super::*;
     use crate::crypto::tests::*;
 
-    use chrono::TimeDelta;
+    use jiff::SignedDuration;
     use x509_cert::der::Decode;
 
     #[test]
@@ -446,11 +444,11 @@ mod tests {
         let issued_cert = generate_certificate(
             Some(&ca_data),
             CertGenerationOptions {
-                not_before: Utc::now()
-                    .checked_add_signed(TimeDelta::try_days(5).unwrap())
+                not_before: Timestamp::now()
+                    .checked_add(SignedDuration::from_hours(5 * 24))
                     .unwrap(),
-                not_after: Utc::now()
-                    .checked_add_signed(TimeDelta::try_days(6).unwrap())
+                not_after: Timestamp::now()
+                    .checked_add(SignedDuration::from_hours(6 * 24))
                     .unwrap(),
                 ..Default::default()
             },
@@ -470,16 +468,16 @@ mod tests {
     fn verify_cert_expiration_success() -> anyhow::Result<()> {
         let ca_data = generate_certificate(None, CertGenerationOptions::default())?;
 
-        let integrated_time = Utc::now();
+        let integrated_time = Timestamp::now();
 
         let issued_cert = generate_certificate(
             Some(&ca_data),
             CertGenerationOptions {
-                not_before: Utc::now()
-                    .checked_sub_signed(TimeDelta::try_days(1).unwrap())
+                not_before: Timestamp::now()
+                    .checked_sub(SignedDuration::from_hours(24))
                     .unwrap(),
-                not_after: Utc::now()
-                    .checked_add_signed(TimeDelta::try_days(1).unwrap())
+                not_after: Timestamp::now()
+                    .checked_add(SignedDuration::from_hours(24))
                     .unwrap(),
                 ..Default::default()
             },
@@ -488,7 +486,7 @@ mod tests {
         let pem = pem::parse(issued_cert_pem)?;
         let cert = x509_cert::Certificate::from_der(pem.contents())?;
 
-        assert!(verify_expiration(&cert, integrated_time.timestamp(),).is_ok());
+        assert!(verify_expiration(&cert, integrated_time.as_second(),).is_ok());
 
         Ok(())
     }
@@ -497,18 +495,18 @@ mod tests {
     fn verify_cert_expiration_failure() -> anyhow::Result<()> {
         let ca_data = generate_certificate(None, CertGenerationOptions::default())?;
 
-        let integrated_time = Utc::now()
-            .checked_add_signed(TimeDelta::try_days(5).unwrap())
+        let integrated_time = Timestamp::now()
+            .checked_add(SignedDuration::from_hours(5 * 24))
             .unwrap();
 
         let issued_cert = generate_certificate(
             Some(&ca_data),
             CertGenerationOptions {
-                not_before: Utc::now()
-                    .checked_sub_signed(TimeDelta::try_days(1).unwrap())
+                not_before: Timestamp::now()
+                    .checked_sub(SignedDuration::from_hours(24))
                     .unwrap(),
-                not_after: Utc::now()
-                    .checked_add_signed(TimeDelta::try_days(1).unwrap())
+                not_after: Timestamp::now()
+                    .checked_add(SignedDuration::from_hours(24))
                     .unwrap(),
                 ..Default::default()
             },
@@ -517,7 +515,7 @@ mod tests {
         let pem = pem::parse(issued_cert_pem)?;
         let cert = x509_cert::Certificate::from_der(pem.contents())?;
 
-        let err = verify_expiration(&cert, integrated_time.timestamp())
+        let err = verify_expiration(&cert, integrated_time.as_second())
             .expect_err("Was expecting an error");
         let found = matches!(
             err,

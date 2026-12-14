@@ -1553,7 +1553,7 @@ JsB89BPhZYch0U0hKANx5TY+ncrm0s8bfJxxHoenAEFhwhuXeb4PqIrtoQ==
     use crate::cosign::bundle::Payload;
     use crate::crypto::SigningScheme;
     use crate::crypto::tests::{CertGenerationOptions, generate_certificate};
-    use chrono::{TimeDelta, Utc};
+    use jiff::{SignedDuration, Timestamp};
     use pem;
     use rstest::rstest;
 
@@ -1581,14 +1581,14 @@ JsB89BPhZYch0U0hKANx5TY+ncrm0s8bfJxxHoenAEFhwhuXeb4PqIrtoQ==
         ];
         let cert_pool = CertificatePool::from_certificates(certs, []).unwrap();
 
-        let integrated_time = Utc::now()
-            .checked_sub_signed(TimeDelta::try_minutes(1).unwrap())
+        let integrated_time = Timestamp::now()
+            .checked_sub(SignedDuration::from_mins(1))
             .unwrap();
         let bundle = Bundle {
             signed_entry_timestamp: "not relevant".to_string(),
             payload: Payload {
                 body: "not relevant".to_string(),
-                integrated_time: integrated_time.timestamp(),
+                integrated_time: integrated_time.as_second(),
                 log_index: 0,
                 log_id: "not relevant".to_string(),
             },
@@ -1639,14 +1639,14 @@ JsB89BPhZYch0U0hKANx5TY+ncrm0s8bfJxxHoenAEFhwhuXeb4PqIrtoQ==
         ];
         let cert_pool = CertificatePool::from_certificates(certs, []).unwrap();
 
-        let integrated_time = Utc::now()
-            .checked_sub_signed(TimeDelta::try_minutes(1).unwrap())
+        let integrated_time = Timestamp::now()
+            .checked_sub(SignedDuration::from_mins(1))
             .unwrap();
         let bundle = Bundle {
             signed_entry_timestamp: "not relevant".to_string(),
             payload: Payload {
                 body: "not relevant".to_string(),
-                integrated_time: integrated_time.timestamp(),
+                integrated_time: integrated_time.as_second(),
                 log_index: 0,
                 log_id: "not relevant".to_string(),
             },
@@ -1696,14 +1696,14 @@ JsB89BPhZYch0U0hKANx5TY+ncrm0s8bfJxxHoenAEFhwhuXeb4PqIrtoQ==
         ];
         let cert_pool = CertificatePool::from_certificates(certs, []).unwrap();
 
-        let integrated_time = Utc::now()
-            .checked_sub_signed(TimeDelta::try_minutes(1).unwrap())
+        let integrated_time = Timestamp::now()
+            .checked_sub(SignedDuration::from_mins(1))
             .unwrap();
         let bundle = Bundle {
             signed_entry_timestamp: "not relevant".to_string(),
             payload: Payload {
                 body: "not relevant".to_string(),
-                integrated_time: integrated_time.timestamp(),
+                integrated_time: integrated_time.as_second(),
                 log_index: 0,
                 log_id: "not relevant".to_string(),
             },
@@ -1764,10 +1764,10 @@ JsB89BPhZYch0U0hKANx5TY+ncrm0s8bfJxxHoenAEFhwhuXeb4PqIrtoQ==
             .try_into()?,
         ];
         let cert_pool = CertificatePool::from_certificates(certs, []).unwrap();
-        let integrated_time = Utc::now()
-            .checked_sub_signed(TimeDelta::try_minutes(1).unwrap())
+        let integrated_time = Timestamp::now()
+            .checked_sub(SignedDuration::from_mins(1))
             .unwrap()
-            .timestamp();
+            .as_second();
 
         let result =
             CertificateSignature::from_der_certificate(&cert_der, &cert_pool, integrated_time);
