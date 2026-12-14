@@ -13,12 +13,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use std::time::Duration;
+
 use const_oid::db::rfc5912::ID_KP_CODE_SIGNING;
-use jiff::Timestamp;
 use thiserror::Error;
 use x509_cert::{
     Certificate,
+    der::DateTime,
     ext::pkix::{ExtendedKeyUsage, KeyUsage, KeyUsages, SubjectAltName, constraints},
+    time::Validity,
 };
 
 use crate::errors::{Result, SigstoreError};
@@ -108,33 +111,61 @@ pub(crate) fn verify_validity(certificate: &Certificate) -> Result<()> {
     }
 }
 
+/// Position of a Rekor integrated time relative to a certificate validity period.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum IntegratedTimePosition {
+    /// Before `not_before`.
+    Before,
+    /// Between `not_before` and `not_after`, both included.
+    Within,
+    /// After `not_after`.
+    After,
+}
+
+pub(crate) fn integrated_time_position(
+    validity: &Validity,
+    integrated_time: i64,
+) -> IntegratedTimePosition {
+    // `to_unix_duration()` is never negative, so a negative integrated time is
+    // always before the validity period.
+    let Ok(integrated_time) = u64::try_from(integrated_time) else {
+        return IntegratedTimePosition::Before;
+    };
+    if integrated_time < validity.not_before.to_unix_duration().as_secs() {
+        IntegratedTimePosition::Before
+    } else if integrated_time > validity.not_after.to_unix_duration().as_secs() {
+        IntegratedTimePosition::After
+    } else {
+        IntegratedTimePosition::Within
+    }
+}
+
+/// Formats a Rekor integrated time like the x509 validity times, so that
+/// messages can show both in the same format.
+pub(crate) fn format_integrated_time(integrated_time: i64) -> String {
+    u64::try_from(integrated_time)
+        .ok()
+        .and_then(|secs| DateTime::from_unix_duration(Duration::from_secs(secs)).ok())
+        .map_or_else(|| integrated_time.to_string(), |dt| dt.to_string())
+}
+
 fn verify_expiration(certificate: &Certificate, integrated_time: i64) -> Result<()> {
-    let it = Timestamp::from_second(integrated_time)
-        .map_err(|_| SigstoreError::X509Error("timestamp is not legal".into()))?;
     let validity = certificate.tbs_certificate().validity();
-    let not_before = Timestamp::try_from(validity.not_before.to_system_time())
-        .map_err(|e| SigstoreError::X509Error(e.to_string()))?;
-    if it < not_before {
-        return Err(
+    match integrated_time_position(validity, integrated_time) {
+        IntegratedTimePosition::Before => Err(
             SigstoreError::CertificateExpiredBeforeSignaturesSubmittedToRekor {
-                integrated_time: it.to_string(),
+                integrated_time: format_integrated_time(integrated_time),
                 not_before: validity.not_before.to_string(),
             },
-        );
-    }
-
-    let not_after = Timestamp::try_from(validity.not_after.to_system_time())
-        .map_err(|e| SigstoreError::X509Error(e.to_string()))?;
-    if it > not_after {
-        return Err(
+        ),
+        IntegratedTimePosition::After => Err(
             SigstoreError::CertificateIssuedAfterSignaturesSubmittedToRekor {
-                integrated_time: it.to_string(),
+                integrated_time: format_integrated_time(integrated_time),
                 not_after: validity.not_after.to_string(),
             },
-        );
+        ),
+        IntegratedTimePosition::Within => Ok(()),
     }
-
-    Ok(())
 }
 
 #[derive(Debug, Error)]
@@ -334,8 +365,10 @@ mod tests {
     use super::*;
     use crate::crypto::tests::*;
 
-    use jiff::SignedDuration;
-    use x509_cert::der::Decode;
+    use jiff::{SignedDuration, Timestamp};
+    use rstest::rstest;
+    use x509_cert::der::{Decode, asn1::GeneralizedTime};
+    use x509_cert::time::Time;
 
     #[test]
     fn verify_cert_key_usages_success() -> anyhow::Result<()> {
@@ -527,5 +560,41 @@ mod tests {
         assert!(found, "Didn't get expected error, got {:?} instead", err);
 
         Ok(())
+    }
+
+    fn validity_from_secs(not_before: u64, not_after: u64) -> Validity {
+        let time = |secs| {
+            Time::GeneralTime(
+                GeneralizedTime::from_unix_duration(Duration::from_secs(secs)).unwrap(),
+            )
+        };
+        Validity::new(time(not_before), time(not_after))
+    }
+
+    #[rstest]
+    #[case::negative(i64::MIN, IntegratedTimePosition::Before)]
+    #[case::before_not_before(999, IntegratedTimePosition::Before)]
+    #[case::at_not_before(1000, IntegratedTimePosition::Within)]
+    #[case::at_not_after(2000, IntegratedTimePosition::Within)]
+    #[case::after_not_after(2001, IntegratedTimePosition::After)]
+    #[case::max(i64::MAX, IntegratedTimePosition::After)]
+    fn integrated_time_position_cases(
+        #[case] integrated_time: i64,
+        #[case] expected: IntegratedTimePosition,
+    ) {
+        let validity = validity_from_secs(1000, 2000);
+        assert_eq!(
+            integrated_time_position(&validity, integrated_time),
+            expected
+        );
+    }
+
+    #[rstest]
+    #[case::epoch(0, "1970-01-01T00:00:00Z")]
+    #[case::in_range(1_700_000_000, "2023-11-14T22:13:20Z")]
+    #[case::negative(-1, "-1")]
+    #[case::after_year_9999(i64::MAX, "9223372036854775807")]
+    fn format_integrated_time_cases(#[case] integrated_time: i64, #[case] expected: &str) {
+        assert_eq!(format_integrated_time(integrated_time), expected);
     }
 }

@@ -16,7 +16,7 @@ default = ["full", "native-tls"]
 
 bundle = ["sign", "verify"]
 cached-client = ["dep:cached"]
-cert = ["dep:jiff"]
+cert = []
 cosign = [
     "cert",
     "dep:async-trait",
