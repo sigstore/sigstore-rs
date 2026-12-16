@@ -67,15 +67,28 @@ impl SigstoreTrustRoot {
 
     /// Constructs a new trust root backed by the Sigstore Public Good Instance.
     pub async fn new(cache_dir: Option<&Path>) -> Result<Self> {
-        Self::new_with_client(cache_dir, reqwest::Client::new()).await
+        Self::with_client(cache_dir, reqwest::Client::new()).await
     }
 
-    /// Constructs a new trust root backed by the Sigstore Public Good Instance,
-    /// fetching the TUF repository through `client`.
-    pub async fn new_with_client(
-        cache_dir: Option<&Path>,
-        client: reqwest::Client,
-    ) -> Result<Self> {
+    /// Constructs a trust root for the Sigstore Public Good Instance using the
+    /// supplied [`reqwest::Client`] to fetch TUF metadata and targets.
+    ///
+    /// Use this constructor to customize CA certificates, proxies, timeouts,
+    /// or DNS resolution. For the default client, use [`Self::new`].
+    ///
+    /// ```no_run
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// use sigstore::trust::sigstore::SigstoreTrustRoot;
+    /// use std::time::Duration;
+    ///
+    /// let client = reqwest::Client::builder()
+    ///     .timeout(Duration::from_secs(30))
+    ///     .build()?;
+    /// let trust_root = SigstoreTrustRoot::with_client(None, client).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn with_client(cache_dir: Option<&Path>, client: reqwest::Client) -> Result<Self> {
         // These are statically defined and should always parse correctly.
         let metadata_base = url::Url::parse(constants::SIGSTORE_METADATA_BASE)?;
         let target_base = url::Url::parse(constants::SIGSTORE_TARGET_BASE)?;
@@ -397,30 +410,37 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn trust_root_new_with_client_uses_supplied_client() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("failed to bind");
-        let closed_addr = listener.local_addr().expect("failed to get local address");
-        drop(listener);
+    async fn trust_root_with_client_uses_supplied_client() {
+        use reqwest::dns::{Name, Resolve, Resolving};
+        use std::sync::{Arc, OnceLock};
 
-        let metadata_host = url::Url::parse(constants::SIGSTORE_METADATA_BASE)
-            .expect("failed to parse metadata base URL")
-            .host_str()
-            .expect("metadata base URL has no host")
-            .to_owned();
+        #[derive(Default)]
+        struct RecordingResolver {
+            first_host: OnceLock<String>,
+        }
 
+        impl Resolve for RecordingResolver {
+            fn resolve(&self, name: Name) -> Resolving {
+                self.first_host.get_or_init(|| name.as_str().to_owned());
+                Box::pin(async { Err("DNS disabled for this test".into()) })
+            }
+        }
+
+        let resolver = Arc::new(RecordingResolver::default());
         let client = reqwest::Client::builder()
-            .resolve(&metadata_host, closed_addr)
+            .no_proxy()
+            .dns_resolver(resolver.clone())
             .build()
             .expect("failed to build reqwest client");
 
-        let err = SigstoreTrustRoot::new_with_client(None, client)
+        let err = SigstoreTrustRoot::with_client(None, client)
             .await
-            .expect_err("fetch should fail when repository host resolves to a closed port");
+            .expect_err("the test resolver rejects all lookups");
 
-        assert!(
-            matches!(err, SigstoreError::TufError(_)),
-            "expected TufError from supplied client, got: {err:?}"
-        );
+        let metadata_base = url::Url::parse(constants::SIGSTORE_METADATA_BASE).unwrap();
+        let host = resolver.first_host.get().expect("client was not used");
+        assert_eq!(host, metadata_base.host_str().unwrap());
+        assert!(matches!(err, SigstoreError::TufError(_)), "{err:?}");
     }
 
     #[test]
