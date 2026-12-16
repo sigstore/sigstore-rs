@@ -13,6 +13,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use std::time::SystemTime;
+
 use const_oid::db::rfc5280::ID_KP_CODE_SIGNING;
 use pki_types::{CertificateDer, TrustAnchor, UnixTime};
 use webpki::{EndEntityCert, KeyUsage, VerifiedPath};
@@ -86,12 +88,20 @@ impl CertificatePool {
     ) -> SigstoreResult<()> {
         let der = CertificateDer::from(der);
         let cert = EndEntityCert::try_from(&der)?;
-        let time = std::time::Duration::from_secs(chrono::Utc::now().timestamp() as u64);
+        let verification_time = match verification_time {
+            Some(time) => time,
+            None => UnixTime::since_unix_epoch(
+                SystemTime::now()
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .map_err(|_| {
+                        SigstoreError::CertificatePoolError(
+                            "system time is before the Unix epoch".into(),
+                        )
+                    })?,
+            ),
+        };
 
-        self.verify_cert_with_time(
-            &cert,
-            verification_time.unwrap_or(UnixTime::since_unix_epoch(time)),
-        )?;
+        self.verify_cert_with_time(&cert, verification_time)?;
 
         Ok(())
     }

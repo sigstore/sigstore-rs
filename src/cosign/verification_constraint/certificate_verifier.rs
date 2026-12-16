@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use pkcs8::der::Decode;
 use pki_types::CertificateDer;
 use tracing::warn;
@@ -6,6 +5,9 @@ use x509_cert::Certificate;
 
 use super::VerificationConstraint;
 use crate::cosign::signature_layers::SignatureLayer;
+use crate::crypto::certificate::{
+    IntegratedTimePosition, format_integrated_time, integrated_time_position,
+};
 use crate::crypto::{CosignVerificationKey, certificate_pool::CertificatePool};
 use crate::errors::{Result, SigstoreError};
 
@@ -87,35 +89,26 @@ impl VerificationConstraint for CertificateVerifier {
         }
         match &signature_layer.bundle {
             Some(evidence) => {
-                let it = DateTime::<Utc>::from_naive_utc_and_offset(
-                    DateTime::from_timestamp(evidence.integrated_time(), 0)
-                        .ok_or(SigstoreError::UnexpectedError(
-                            "timestamp is not legal".into(),
-                        ))?
-                        .naive_utc(),
-                    Utc,
-                );
-                let not_before: DateTime<Utc> =
-                    self.cert_validity.not_before.to_system_time().into();
-                if it < not_before {
-                    warn!(
-                        integrated_time = it.to_string(),
-                        not_before = self.cert_validity.not_before.to_string(),
-                        "certificate verification: ignoring layer, certificate expired before signature submitted to rekor"
-                    );
-                    return Ok(false);
+                let integrated_time = evidence.integrated_time();
+                match integrated_time_position(&self.cert_validity, integrated_time) {
+                    IntegratedTimePosition::Before => {
+                        warn!(
+                            integrated_time = format_integrated_time(integrated_time),
+                            not_before = self.cert_validity.not_before.to_string(),
+                            "certificate verification: ignoring layer, certificate expired before signature submitted to rekor"
+                        );
+                        Ok(false)
+                    }
+                    IntegratedTimePosition::After => {
+                        warn!(
+                            integrated_time = format_integrated_time(integrated_time),
+                            not_after = self.cert_validity.not_after.to_string(),
+                            "certificate verification: ignoring layer, certificate issued after signatured submitted to rekor"
+                        );
+                        Ok(false)
+                    }
+                    IntegratedTimePosition::Within => Ok(true),
                 }
-
-                let not_after: DateTime<Utc> = self.cert_validity.not_after.to_system_time().into();
-                if it > not_after {
-                    warn!(
-                        integrated_time = it.to_string(),
-                        not_after = self.cert_validity.not_after.to_string(),
-                        "certificate verification: ignoring layer, certificate issued after signatured submitted to rekor"
-                    );
-                    return Ok(false);
-                }
-                Ok(true)
             }
             None => {
                 if self.require_rekor_bundle {

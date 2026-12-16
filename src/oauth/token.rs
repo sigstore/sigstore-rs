@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use openidconnect::core::CoreIdToken;
 use serde::Deserialize;
 
@@ -23,11 +23,11 @@ use crate::errors::SigstoreError;
 #[derive(Deserialize)]
 pub struct Claims {
     pub aud: String,
-    #[serde(with = "chrono::serde::ts_seconds")]
-    pub exp: DateTime<Utc>,
-    #[serde(with = "chrono::serde::ts_seconds_option")]
+    #[serde(with = "jiff::fmt::serde::timestamp::second::required")]
+    pub exp: Timestamp,
+    #[serde(with = "jiff::fmt::serde::timestamp::second::optional")]
     #[serde(default)]
-    pub nbf: Option<DateTime<Utc>>,
+    pub nbf: Option<Timestamp>,
     pub email: String,
 }
 
@@ -50,7 +50,7 @@ impl IdentityToken {
 
     /// Returns whether or not this token is within its self-stated validity period.
     pub fn in_validity_period(&self) -> bool {
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         if let Some(nbf) = self.claims.nbf {
             nbf <= now && now < self.claims.exp

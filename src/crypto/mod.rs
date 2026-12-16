@@ -188,7 +188,7 @@ pub(crate) mod transparency;
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use chrono::{DateTime, TimeDelta, Utc};
+    use jiff::{SignedDuration, Timestamp};
     use rcgen::{
         BasicConstraints, CertificateParams, CustomExtension, DnType, ExtendedKeyUsagePurpose,
         IsCa, KeyPair, KeyUsagePurpose, PKCS_ECDSA_P256_SHA256, PKCS_ECDSA_P384_SHA384,
@@ -253,18 +253,18 @@ OSWS1X9vPavpiQOoTTGC0xX57OojUadxF1cdQmrsiReWg2Wn4FneJfa8xw==
         pub subject_email: Option<String>,
         pub subject_url: Option<String>,
         pub subject_issuer: Option<String>,
-        pub not_before: DateTime<chrono::Utc>,
-        pub not_after: DateTime<chrono::Utc>,
+        pub not_before: Timestamp,
+        pub not_after: Timestamp,
         pub key_pair: KeyPair,
     }
 
     impl Default for CertGenerationOptions {
         fn default() -> Self {
-            let not_before = Utc::now()
-                .checked_sub_signed(TimeDelta::try_days(1).unwrap())
+            let not_before = Timestamp::now()
+                .checked_sub(SignedDuration::from_hours(24))
                 .unwrap();
-            let not_after = Utc::now()
-                .checked_add_signed(TimeDelta::try_days(1).unwrap())
+            let not_after = Timestamp::now()
+                .checked_add(SignedDuration::from_hours(24))
                 .unwrap();
 
             // Sigstore relies on NIST P-256
@@ -305,9 +305,9 @@ OSWS1X9vPavpiQOoTTGC0xX57OojUadxF1cdQmrsiReWg2Wn4FneJfa8xw==
         KeyPair::generate_for(&PKCS_RSA_SHA256).expect("Cannot generate RSA key pair")
     }
 
-    fn chrono_to_offset_date_time(dt: DateTime<Utc>) -> OffsetDateTime {
-        OffsetDateTime::from_unix_timestamp(dt.timestamp())
-            .expect("Cannot convert DateTime to OffsetDateTime")
+    fn timestamp_to_offset_date_time(ts: Timestamp) -> OffsetDateTime {
+        OffsetDateTime::from_unix_timestamp(ts.as_second())
+            .expect("Cannot convert Timestamp to OffsetDateTime")
     }
 
     pub(crate) fn generate_certificate(
@@ -323,8 +323,8 @@ OSWS1X9vPavpiQOoTTGC0xX57OojUadxF1cdQmrsiReWg2Wn4FneJfa8xw==
             .distinguished_name
             .push(DnType::CommonName, "sigstore.test");
 
-        params.not_before = chrono_to_offset_date_time(settings.not_before);
-        params.not_after = chrono_to_offset_date_time(settings.not_after);
+        params.not_before = timestamp_to_offset_date_time(settings.not_before);
+        params.not_after = timestamp_to_offset_date_time(settings.not_after);
 
         if issuer.is_none() {
             // CA certificate

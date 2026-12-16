@@ -202,7 +202,7 @@ mod tests {
         registry,
     };
 
-    use chrono::{TimeDelta, Utc};
+    use jiff::{SignedDuration, Timestamp};
     use serde_json::json;
 
     #[test]
@@ -416,14 +416,14 @@ mod tests {
         )
         .unwrap();
 
-        let integrated_time = Utc::now()
-            .checked_sub_signed(TimeDelta::try_minutes(1).unwrap())
+        let integrated_time = Timestamp::now()
+            .checked_sub(SignedDuration::from_mins(1))
             .unwrap();
         let bundle = Bundle {
             signed_entry_timestamp: "not relevant".to_string(),
             payload: Payload {
                 body: "not relevant".to_string(),
-                integrated_time: integrated_time.timestamp(),
+                integrated_time: integrated_time.as_second(),
                 log_index: 0,
                 log_id: "not relevant".to_string(),
             },

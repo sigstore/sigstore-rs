@@ -45,7 +45,7 @@ full = [
 ]
 mock-client = ["dep:async-trait", "dep:oci-client"]
 native-tls = ["dep:openssl", "oci-client?/native-tls", "reqwest?/native-tls"]
-oauth = ["dep:openidconnect", "dep:reqwest", "reqwest?/blocking"]
+oauth = ["dep:jiff", "dep:openidconnect", "dep:reqwest", "reqwest?/blocking"]
 registry = ["dep:async-trait", "dep:oci-client", "dep:serde_json_canonicalizer"]
 rekor = [
     "dep:hex",
@@ -76,6 +76,7 @@ sigstore-trust-root = [
     "dep:futures",
     "dep:futures-util",
     "dep:hex",
+    "dep:jiff",
     "dep:reqwest",
     "dep:sigstore_protobuf_specs",
     "dep:tough",
@@ -100,10 +101,6 @@ async-trait = { version = "0.1", optional = true, default-features = false }
 base64 = { version = "0.23", default-features = false, features = ["std"] }
 cached = { version = "4.0", optional = true, features = ["async"] }
 cfg-if = { version = "1.0.0", optional = true, default-features = false }
-chrono = { version = "0.4", default-features = false, features = [
-    "now",
-    "serde",
-] }
 const-oid = { version = "0.10", default-features = false, features = ["db"] }
 crypto_secretbox = { version = "0.1", default-features = false, features = [
     "alloc",
@@ -124,6 +121,10 @@ hex = { version = "0.4", default-features = false, optional = true, features = [
     "std",
 ] }
 hex-literal = { version = "1.1", optional = true }
+jiff = { version = "1.1", default-features = false, optional = true, features = [
+    "serde",
+    "std",
+] }
 oci-client = { version = "0.18", default-features = false, optional = true }
 openidconnect = { version = "4.0", default-features = false, optional = true }
 openssl = { version = "0.10", optional = true }
@@ -195,6 +196,7 @@ clap = { version = "4.5", default-features = false, features = [
     "usage",
 ] }
 docker_credential = { version = "1.3", default-features = false }
+jiff = { version = "1.1", default-features = false, features = ["std"] }
 rcgen = { version = "0.14", default-features = false, features = [
     "aws_lc_rs",
     "pem",
