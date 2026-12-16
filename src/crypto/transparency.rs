@@ -35,6 +35,7 @@ use super::{
     certificate,
     keyring::{Keyring, KeyringError},
 };
+#[cfg(feature = "sign")]
 use crate::fulcio::SigningCertificateDetachedSCT;
 
 fn cert_is_preissuer(cert: &Certificate) -> bool {
@@ -110,6 +111,7 @@ enum SignatureType {
 #[derive(PartialEq, Debug)]
 #[repr(u16)]
 enum LogEntryType {
+    #[cfg(feature = "sign")]
     X509Entry = 0,
     PrecertEntry = 1,
 }
@@ -126,6 +128,7 @@ struct PreCert {
 #[repr(u16)]
 enum SignedEntry {
     // opaque ASN.1Cert<1..2^24-1>;
+    #[cfg(feature = "sign")]
     #[tls_codec(discriminant = "LogEntryType::X509Entry")]
     X509Entry(TlsByteVecU24),
     #[tls_codec(discriminant = "LogEntryType::PrecertEntry")]
@@ -290,6 +293,7 @@ impl From<&CertificateEmbeddedSCT> for DigitallySigned {
     }
 }
 
+#[cfg(feature = "sign")]
 impl From<&SigningCertificateDetachedSCT> for DigitallySigned {
     fn from(value: &SigningCertificateDetachedSCT) -> Self {
         let sct = &value.signed_certificate_timestamp;
@@ -333,14 +337,10 @@ where
 mod tests {
     use super::{CertificateEmbeddedSCT, precert_tbs_der, verify_sct};
     use crate::crypto::keyring::Keyring;
-    use crate::fulcio::SigningCertificateDetachedSCT;
     use const_oid::db::rfc6962::CT_PRECERT_SCTS;
-    use p256::ecdsa::VerifyingKey;
-    use std::str::FromStr;
     use x509_cert::Certificate;
     use x509_cert::der::{Any, Decode, DecodePem, Tag, Tagged, pem};
     use x509_cert::ext::Extension;
-    use x509_cert::spki::EncodePublicKey;
 
     /// A Fulcio leaf certificate with an embedded SCT.
     const EMBEDDED_SCT_LEAF_PEM: &str = r#"-----BEGIN CERTIFICATE-----
@@ -405,14 +405,17 @@ AaYalIJmBZ8yyezPjTqhxrKBpMnaocVtLJBI1eM3uXnQzQGAJdJ4gs9Fyw==
         let leaf_der = pem_to_der(EMBEDDED_SCT_LEAF_PEM);
         let chain = chain_pem.map(|c| Certificate::from_pem(c).unwrap());
         let sct = CertificateEmbeddedSCT::new(&leaf_der, &chain).unwrap();
-        let ctfe_key: VerifyingKey = VerifyingKey::from_str(ctfe_pem).unwrap();
-        let keyring = Keyring::new([ctfe_key.to_public_key_der().unwrap().as_bytes()]).unwrap();
+        let ctfe_key = pem_to_der(ctfe_pem);
+        let keyring = Keyring::new([ctfe_key.as_slice()]).unwrap();
 
         assert!(verify_sct(&sct, &keyring).is_ok());
     }
 
+    #[cfg(feature = "sign")]
     #[test]
     fn verify_detached_sct() {
+        use crate::fulcio::SigningCertificateDetachedSCT;
+
         let sct_json = r#"{"chain": {"certificates": ["-----BEGIN CERTIFICATE-----\nMIICUTCCAfigAwIBAgIUAafXe40Q5jthWJMo+JsJJCq09IAwCgYIKoZIzj0EAwIw\naDEMMAoGA1UEBhMDVVNBMQswCQYDVQQIEwJXQTERMA8GA1UEBxMIS2lya2xhbmQx\nFTATBgNVBAkTDDc2NyA2dGggU3QgUzEOMAwGA1UEERMFOTgwMzMxETAPBgNVBAoT\nCHNpZ3N0b3JlMB4XDTIzMTIxNDA3MDkzMFoXDTIzMTIxNDA3MTkzMFowADBZMBMG\nByqGSM49AgEGCCqGSM49AwEHA0IABDQT+qfW/VnHts0GSqI3kOc2z1lygSUWia3y\nIOx5qyWpXS1PwVcTbJnkcQEy1mnAES76NyfN5LsHHW2m53hF4WGjgecwgeQwDgYD\nVR0PAQH/BAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMDMB0GA1UdDgQWBBRpKUIe\nAqDxiw/GzKGRLFAvbaCnujAfBgNVHSMEGDAWgBTjGF7/fiITblnp3yIv3G1DETbS\ncTAbBgNVHREBAf8EETAPgQ1hc2NAdGV0c3VvLnNoMC4GCisGAQQBg78wAQEEIGh0\ndHBzOi8vb2F1dGgyLnNpZ3N0b3JlLmRldi9hdXRoMDAGCisGAQQBg78wAQgEIgwg\naHR0cHM6Ly9vYXV0aDIuc2lnc3RvcmUuZGV2L2F1dGgwCgYIKoZIzj0EAwIDRwAw\nRAIgOW+tCrt44rjWDCMSWhwC0zJRWpqH/qWRgSw2ndK7w3ICIGz0DDAXhvl6JFAz\nQp+40dnoUGKr+y0MF1zVaDOb1y+q\n-----END CERTIFICATE-----", "-----BEGIN CERTIFICATE-----\nMIICFzCCAb2gAwIBAgIUbPNC2sKGpw8cOQfpv8yJii7c7TEwCgYIKoZIzj0EAwIw\naDEMMAoGA1UEBhMDVVNBMQswCQYDVQQIEwJXQTERMA8GA1UEBxMIS2lya2xhbmQx\nFTATBgNVBAkTDDc2NyA2dGggU3QgUzEOMAwGA1UEERMFOTgwMzMxETAPBgNVBAoT\nCHNpZ3N0b3JlMB4XDTIzMTIxNDA2NDIzNloXDTMzMTIxNDA2NDIzNlowaDEMMAoG\nA1UEBhMDVVNBMQswCQYDVQQIEwJXQTERMA8GA1UEBxMIS2lya2xhbmQxFTATBgNV\nBAkTDDc2NyA2dGggU3QgUzEOMAwGA1UEERMFOTgwMzMxETAPBgNVBAoTCHNpZ3N0\nb3JlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfe1ZllZHky68F3jRhY4Hxx7o\nPBoBaD1i9UJtyE8xfIYGVpD1+jSHctZRmiv2ZsDEE6WN3k5lc2O2GyemHJwULqNF\nMEMwDgYDVR0PAQH/BAQDAgEGMBIGA1UdEwEB/wQIMAYBAf8CAQEwHQYDVR0OBBYE\nFOMYXv9+IhNuWenfIi/cbUMRNtJxMAoGCCqGSM49BAMCA0gAMEUCIDj5wbYN3ym8\nwY+Uy+FkKASpBQodXdgF+JR9tWhNDlc/AiEAwqMTyLa6Yr+5t1DvnUsR4lQNoXD7\nz8XmxcUnJTenEh4=\n-----END CERTIFICATE-----"]}, "signedCertificateTimestamp": "eyJzY3RfdmVyc2lvbiI6MCwiaWQiOiJla0ppei9acEcrVUVuNXcvR2FJcjYrYXdJK1JLZmtwdC9WOVRldTd2YTFrPSIsInRpbWVzdGFtcCI6MTcwMjUzNzc3MDQyNiwiZXh0ZW5zaW9ucyI6IiIsInNpZ25hdHVyZSI6IkJBTUFSakJFQWlBT28vdDZ4RDY0RkV2TWpGcGFsMUhVVkZxQU5nOXJ3ZEttd3NQU2wxNm5FZ0lnZmFNTlJHMTBxQVY1Z280MzU1WkxVNVVvdHRvWTAwK0l0YXhZYjRkZmV0Zz0ifQ=="}"#;
 
         let ctfe_pem = r#"-----BEGIN PUBLIC KEY-----
@@ -421,8 +424,8 @@ mnuk5d670MTXR3p+LIAcxd5MhqIHpLmyYJ5mDKLEoZ/pC0nPuje3JueBcA==
 -----END PUBLIC KEY-----"#;
 
         let sct: SigningCertificateDetachedSCT = serde_json::from_str(sct_json).unwrap();
-        let ctfe_key: VerifyingKey = VerifyingKey::from_str(ctfe_pem).unwrap();
-        let keyring = Keyring::new([ctfe_key.to_public_key_der().unwrap().as_bytes()]).unwrap();
+        let ctfe_key = pem_to_der(ctfe_pem);
+        let keyring = Keyring::new([ctfe_key.as_slice()]).unwrap();
 
         assert!(verify_sct(&sct, &keyring).is_ok());
     }

@@ -92,7 +92,6 @@ verify = [
     "dep:hex",
     "dep:serde_json_canonicalizer",
     "dep:sigstore_protobuf_specs",
-    "fulcio",
     "rekor",
 ]
 
