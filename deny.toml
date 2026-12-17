@@ -1,0 +1,50 @@
+# cargo-deny configuration
+# See https://embarkstudios.github.io/cargo-deny/ for more information
+
+[graph]
+# Audit all optional dependencies, matching the coverage the previous
+# cargo-audit workflow had by auditing the complete Cargo.lock.
+all-features = true
+
+[advisories]
+ignore = [
+    # "Classic" RSA timing sidechannel attack from non-constant-time implementation.
+    # Okay for local use.
+    # https://rustsec.org/advisories/RUSTSEC-2023-0071.html
+    #
+    # rsa 0.9.x is required by openidconnect 4.1.0, a direct dependency of
+    # sigstore used by the `oauth` feature. openidconnect 4.1.0 is the latest
+    # release and still depends on rsa 0.9. The fix (bumping to rsa 0.10) is
+    # merged upstream but not released yet:
+    # https://github.com/ramosbugs/openidconnect-rs/pull/259
+    "RUSTSEC-2023-0071",
+]
+
+[licenses]
+allow = [
+    "Apache-2.0 WITH LLVM-exception",
+    "Apache-2.0",
+    "BSD-1-Clause",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.8
+
+[bans]
+highlight = "all"
+multiple-versions = "warn"
+wildcards = "allow"
+
+[sources]
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+unknown-git = "warn"
+unknown-registry = "warn"

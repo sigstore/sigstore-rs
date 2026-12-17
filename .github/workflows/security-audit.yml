@@ -6,8 +6,11 @@ on:
     paths:
       - "**/Cargo.toml"
       - "**/Cargo.lock"
+      - deny.toml
+      - .github/workflows/security-audit.yml
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -15,18 +18,17 @@ concurrency:
 
 jobs:
   audit:
-    name: Audit for vulnerable crates
-    permissions:
-      checks: write # for rustsec/audit-check to create check
-      contents: read # for actions/checkout to fetch code
-      issues: write # for rustsec/audit-check to create issues
+    name: Audit dependencies with cargo-deny
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-deny
       - name: Generate lockfile
         run: cargo generate-lockfile
-      - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check dependencies
+        run: cargo deny check

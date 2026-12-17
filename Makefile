@@ -32,6 +32,10 @@ check-features-rustls-tls:
 .PHONY: check-all-features
 check-all-features: check-features check-features-native-tls check-features-rustls-tls
 
+.PHONY: audit
+audit:
+	cargo deny check
+
 .PHONY: test
 test: fmt lint doc
 	cargo test --workspace --no-default-features --features full,native-tls,test-registry,test-remote-registry
