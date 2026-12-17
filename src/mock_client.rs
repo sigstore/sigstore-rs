@@ -124,6 +124,7 @@ pub(crate) mod test {
                 Ok(r) => Ok(PushResponse {
                     config_url: r.config_url.clone(),
                     manifest_url: r.manifest_url.clone(),
+                    manifest_digest: r.manifest_digest.clone(),
                 }),
                 Err(e) => Err(SigstoreError::RegistryPushError {
                     image: image_ref.whole(),
