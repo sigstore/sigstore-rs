@@ -213,13 +213,15 @@ impl From<ClientConfig> for oci_client::client::ClientConfig {
     }
 }
 
-/// A client configuration
+/// The result of pushing an image.
 #[derive(Debug, Clone)]
 pub struct PushResponse {
     /// Pullable url for the config.
     pub config_url: String,
     /// Pullable url for the manifest.
     pub manifest_url: String,
+    /// Digest of the pushed manifest, in `sha256:<hex>` form.
+    pub manifest_digest: String,
 }
 
 impl From<PushResponse> for oci_client::client::PushResponse {
@@ -227,6 +229,7 @@ impl From<PushResponse> for oci_client::client::PushResponse {
         oci_client::client::PushResponse {
             config_url: pr.config_url,
             manifest_url: pr.manifest_url,
+            manifest_digest: pr.manifest_digest,
         }
     }
 }
@@ -236,6 +239,7 @@ impl From<oci_client::client::PushResponse> for PushResponse {
         PushResponse {
             config_url: pr.config_url,
             manifest_url: pr.manifest_url,
+            manifest_digest: pr.manifest_digest,
         }
     }
 }
