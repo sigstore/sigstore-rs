@@ -20,7 +20,7 @@ use thiserror::Error;
 use x509_cert::{
     Certificate,
     der::DateTime,
-    ext::pkix::{ExtendedKeyUsage, KeyUsage, KeyUsages, SubjectAltName, constraints},
+    ext::pkix::{ExtendedKeyUsage, KeyUsage, SubjectAltName, constraints},
     time::Validity,
 };
 
@@ -65,7 +65,7 @@ pub(crate) fn verify_key_usages(certificate: &Certificate) -> Result<()> {
         .map_err(|_| SigstoreError::CertificateWithoutDigitalSignatureKeyUsage)?
         .ok_or(SigstoreError::CertificateWithoutDigitalSignatureKeyUsage)?;
 
-    if key_usage.0.bits() & KeyUsages::DigitalSignature as u16 == 1 {
+    if !key_usage.digital_signature() {
         return Err(SigstoreError::CertificateWithoutDigitalSignatureKeyUsage);
     }
 
@@ -397,6 +397,26 @@ mod tests {
         let issued_cert_pem = issued_cert.cert_pem.clone();
         let pem = pem::parse(issued_cert_pem)?;
         let cert = x509_cert::Certificate::from_der(pem.contents())?;
+
+        let err = verify_key_usages(&cert).expect_err("Was supposed to return an error");
+        let found = matches!(
+            err,
+            SigstoreError::CertificateWithoutDigitalSignatureKeyUsage
+        );
+        assert!(found, "Didn't get expected error, got {:?} instead", err);
+
+        Ok(())
+    }
+
+    #[test]
+    fn verify_cert_key_usages_failure_when_only_non_signing_usage_set() -> anyhow::Result<()> {
+        let key_pair = rcgen::KeyPair::generate()?;
+        let mut params = rcgen::CertificateParams::default();
+        params.is_ca = rcgen::IsCa::NoCa;
+        params.key_usages = vec![rcgen::KeyUsagePurpose::KeyEncipherment];
+        params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::CodeSigning];
+        let issued_cert = params.self_signed(&key_pair)?;
+        let cert = x509_cert::Certificate::from_der(issued_cert.der())?;
 
         let err = verify_key_usages(&cert).expect_err("Was supposed to return an error");
         let found = matches!(
