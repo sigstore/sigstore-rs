@@ -124,7 +124,7 @@ jiff = { version = "1.1", default-features = false, optional = true, features = 
     "serde",
     "std",
 ] }
-oci-client = { version = "0.19", default-features = false, optional = true }
+oci-client = { version = "0.20", default-features = false, optional = true }
 openidconnect = { version = "4.0", default-features = false, optional = true }
 openssl = { version = "0.10", optional = true }
 p256 = { version = "0.14", default-features = false, features = [
